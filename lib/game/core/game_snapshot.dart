@@ -10,6 +10,7 @@ class GameSnapshot {
   final Map<String, double> activePowerTimers;
   final double currentSpeed;
   final double currentDifficultyMultiplier;
+  final bool wasNewBest;
 
   const GameSnapshot({
     required this.survivalTime,
@@ -22,5 +23,6 @@ class GameSnapshot {
     required this.activePowerTimers,
     required this.currentSpeed,
     required this.currentDifficultyMultiplier,
+    this.wasNewBest = false,
   });
 }

@@ -1,26 +1,23 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
-import '../game/core/space_game.dart';
-import '../config/game_config.dart';
-import '../config/power_definitions.dart';
+import 'package:flutter/foundation.dart';
+import '../../config/game_config.dart';
+import '../../config/power_definitions.dart';
+import '../../game/core/space_game.dart';
 
-class HudOverlay extends StatefulWidget {
+class HudOverlay extends StatelessWidget {
   final SpaceGame game;
   final VoidCallback onPause;
 
   const HudOverlay({super.key, required this.game, required this.onPause});
 
   @override
-  State<HudOverlay> createState() => _HudOverlayState();
-}
-
-class _HudOverlayState extends State<HudOverlay> {
-  @override
   Widget build(BuildContext context) {
-    final game = widget.game;
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: GameConfig.space16,
+          vertical: GameConfig.space8,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -30,25 +27,34 @@ class _HudOverlayState extends State<HudOverlay> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${game.score.score}',
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: GameConfig.colorHudText,
-                        ),
+                      Row(
+                        children: [
+                          Text('${game.score.score}', style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            color: GameConfig.colorHudText,
+                          )),
+                          if (game.powers.scoreMultiplier > 1) ...[
+                            const SizedBox(width: 8),
+                            _MultiplierChip('×${game.powers.scoreMultiplier.round()}'),
+                          ],
+                          if (game.powers.isCoinMultiplierActive) ...[
+                            const SizedBox(width: 6),
+                            _MultiplierChip('×${GameConfig.coinMultiplierValue}', color: GameConfig.colorCoinMultiplier),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 2),
                       Row(
                         children: [
                           Text(
-                            '⏱ ${game.score.formattedSurvivalTime}',
-                            style: TextStyle(fontSize: 12, color: GameConfig.colorHudDim),
+                            game.score.formattedSurvivalTime,
+                            style: const TextStyle(fontSize: 12, color: GameConfig.colorHudDim, letterSpacing: 1),
                           ),
                           const SizedBox(width: 12),
                           Text(
-                            '🪙 ${game.score.coinCount}',
-                            style: TextStyle(fontSize: 12, color: GameConfig.colorHudDim),
+                            'COINS ${game.score.coinCount}',
+                            style: const TextStyle(fontSize: 12, color: GameConfig.colorHudDim, letterSpacing: 1),
                           ),
                         ],
                       ),
@@ -56,87 +62,114 @@ class _HudOverlayState extends State<HudOverlay> {
                   ),
                 ),
                 GestureDetector(
-                  onTap: widget.onPause,
+                  onTap: onPause,
+                  onLongPress: kDebugMode
+                      ? () {
+                          game.debugOverlay = !game.debugOverlay;
+                        }
+                      : null,
                   child: Container(
-                    width: 40,
-                    height: 40,
+                    width: 44,
+                    height: 44,
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
                     ),
-                    child: Icon(
-                      Icons.pause,
-                      color: Colors.white.withValues(alpha: 0.8),
-                      size: 20,
-                    ),
+                    child: Icon(Icons.pause, color: Colors.white.withValues(alpha: 0.85), size: 22),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            _buildActivePowers(game),
+            _ActivePowers(game: game),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildActivePowers(SpaceGame game) {
-    final activePowers = game.powers.hudEntries;
-    if (activePowers.isEmpty) return const SizedBox.shrink();
+class _MultiplierChip extends StatelessWidget {
+  final String label;
+  final Color color;
+  const _MultiplierChip(this.label, {this.color = GameConfig.colorDoubleScore});
 
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: color),
+      ),
+    );
+  }
+}
+
+class _ActivePowers extends StatelessWidget {
+  final SpaceGame game;
+  const _ActivePowers({required this.game});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = game.powers.hudEntries;
+    if (items.isEmpty) return const SizedBox.shrink();
     return SizedBox(
-      height: 36,
-      child: ListView.builder(
+      height: 38,
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: activePowers.length,
+        itemCount: items.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final power = activePowers[index];
+          final power = items[index];
           final def = PowerDefinitions.forType(power.type);
-          final isWarning = power.isWarning;
-
-          return AnimatedScale(
-            scale: isWarning ? 1.0 + sin(DateTime.now().millisecondsSinceEpoch * 0.01) * 0.08 : 1.0,
-            duration: const Duration(milliseconds: 100),
-            child: Container(
-              margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: def.color.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: def.color.withValues(alpha: isWarning ? 0.8 : 0.4),
-                  width: isWarning ? 2 : 1,
+          final warn = power.isWarning;
+          return AnimatedOpacity(
+            duration: const Duration(milliseconds: 180),
+            opacity: warn ? 0.75 + 0.25 * (((DateTime.now().millisecondsSinceEpoch ~/ 180) % 2)) : 1,
+            child: Transform.scale(
+              scale: warn ? 1.06 : 1,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: def.color.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: def.color.withValues(alpha: warn ? 0.9 : 0.4), width: warn ? 2 : 1),
                 ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(def.iconChar, style: const TextStyle(fontSize: 14)),
-                  const SizedBox(width: 4),
-                  SizedBox(
-                    width: 40,
-                    height: 4,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: power.fraction,
-                        backgroundColor: Colors.white.withValues(alpha: 0.1),
-                        valueColor: AlwaysStoppedAnimation(def.color),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(def.iconChar, style: TextStyle(color: def.color, fontWeight: FontWeight.w800, fontSize: 12)),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      width: 36,
+                      height: 4,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: power.fraction,
+                          backgroundColor: Colors.white.withValues(alpha: 0.1),
+                          valueColor: AlwaysStoppedAnimation(def.color),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${power.remainingTime.toStringAsFixed(1)}s',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: isWarning ? def.color : GameConfig.colorHudDim,
-                      fontWeight: isWarning ? FontWeight.bold : FontWeight.normal,
+                    const SizedBox(width: 6),
+                    Text(
+                      '${power.remainingTime.toStringAsFixed(1)}s',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: warn ? def.color : GameConfig.colorHudDim,
+                        fontWeight: warn ? FontWeight.bold : FontWeight.normal,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
