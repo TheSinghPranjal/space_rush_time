@@ -1,7 +1,8 @@
 import '../../config/game_config.dart';
 import '../../config/power_definitions.dart';
 
-/// Represents one currently-active power instance.
+enum PowerOverflowPolicy { reject, replaceOldest, convertToScore }
+
 class ActivePower {
   final PowerType type;
   double remainingTime;
@@ -13,27 +14,41 @@ class ActivePower {
     required this.totalTime,
   });
 
-  double get fraction => remainingTime / totalTime;
+  double get fraction =>
+      totalTime <= 0 ? 0 : (remainingTime / totalTime).clamp(0.0, 1.0);
   bool get isExpired => remainingTime <= 0;
   bool get isWarning => remainingTime <= GameConfig.powerUpWarningTime;
 }
 
-/// Manages all active power-ups, timers, combinations, and conflicts.
+class PowerActivationResult {
+  final bool activated;
+  final bool convertedToScore;
+  final PowerType? expired;
+  const PowerActivationResult({
+    required this.activated,
+    this.convertedToScore = false,
+    this.expired,
+  });
+}
+
 class PowerUpManager {
   final Map<PowerType, ActivePower> activePowers = {};
   int powersUsed = 0;
+  PowerOverflowPolicy overflowPolicy = PowerOverflowPolicy.replaceOldest;
+  final List<PowerType> justExpired = [];
+  final List<PowerType> justActivated = [];
 
-  // Computed modifiers
   double get scoreMultiplier {
-    double mult = 1.0;
+    var mult = 1.0;
     if (activePowers.containsKey(PowerType.doubleScore)) {
       mult *= GameConfig.doubleScoreMultiplier;
     }
     return mult;
   }
 
+  /// Coin score = base × coinMultiplier × scoreMultiplier
   double get coinMultiplier {
-    double mult = 1.0;
+    var mult = 1.0;
     if (activePowers.containsKey(PowerType.coinMultiplier)) {
       mult *= GameConfig.coinMultiplierValue;
     }
@@ -43,102 +58,133 @@ class PowerUpManager {
     return mult;
   }
 
-  int get coinValue {
-    return (GameConfig.coinScore * coinMultiplier).round();
+  int get coinValue => (GameConfig.coinScore * coinMultiplier).round();
+
+  int get displayedMultiplier {
+    final v = (scoreMultiplier * (activePowers.containsKey(PowerType.coinMultiplier)
+            ? GameConfig.coinMultiplierValue
+            : 1))
+        .round();
+    return v < 1 ? 1 : v;
   }
 
   bool get isMagnetActive => activePowers.containsKey(PowerType.magnet);
   bool get isGunActive => activePowers.containsKey(PowerType.gun);
-  bool get isInvisibleActive => activePowers.containsKey(PowerType.invisibility);
+  bool get isInvisibleActive =>
+      activePowers.containsKey(PowerType.invisibility);
   bool get isSlowTimeActive => activePowers.containsKey(PowerType.slowTime);
   bool get isShieldActive => activePowers.containsKey(PowerType.shield);
   bool get isEmpActive => activePowers.containsKey(PowerType.empFreeze);
-  bool get isTurboCollectActive => activePowers.containsKey(PowerType.turboCollect);
+  bool get isTurboCollectActive =>
+      activePowers.containsKey(PowerType.turboCollect);
   bool get isPhaseDashActive => activePowers.containsKey(PowerType.phaseDash);
-  bool get isDoubleScoreActive => activePowers.containsKey(PowerType.doubleScore);
-  bool get isCoinMultiplierActive => activePowers.containsKey(PowerType.coinMultiplier);
+  bool get isDoubleScoreActive =>
+      activePowers.containsKey(PowerType.doubleScore);
+  bool get isCoinMultiplierActive =>
+      activePowers.containsKey(PowerType.coinMultiplier);
 
-  /// Whether the ship should ignore collision (invisibility or phase).
-  bool get isCollisionIgnored =>
-      isInvisibleActive || isPhaseDashActive;
+  bool get isCollisionIgnored => isInvisibleActive || isPhaseDashActive;
 
-  /// Magnet pickup radius.
   double get magnetRadius =>
       isMagnetActive ? GameConfig.coinMagnetRadius : 0;
 
-  /// Turbo collect extra radius.
   double get turboCollectExtraRadius =>
       isTurboCollectActive ? GameConfig.coinTurboCollectRadius : 0;
 
-  /// Activate a new power.
-  void activate(PowerType type) {
-    final def = PowerDefinitions.forType(type);
-    final duration = def.duration;
+  double get moveSmoothingScale =>
+      isPhaseDashActive ? GameConfig.phaseDashMoveBonus : 1.0;
 
-    // Check conflicts
+  PowerActivationResult activate(PowerType type) {
+    justActivated.clear();
+    final def = PowerDefinitions.forType(type);
+
     for (final conflict in PowerDefinitions.conflicts) {
+      if (conflict.resolution != PowerConflictResolution.preventSecond) {
+        continue;
+      }
       if (conflict.a == type && activePowers.containsKey(conflict.b)) {
-        if (conflict.resolution == PowerConflictResolution.priorityWins) {
-          // New power takes priority
-          activePowers.remove(conflict.b);
-        } else if (conflict.resolution == PowerConflictResolution.preventSecond) {
-          // Can't activate while other is active
-          return;
-        }
+        return const PowerActivationResult(
+          activated: false,
+          convertedToScore: true,
+        );
       }
       if (conflict.b == type && activePowers.containsKey(conflict.a)) {
-        if (conflict.resolution == PowerConflictResolution.priorityWins) {
-          // EMP beats Slow Time: keep existing, modify behavior
-        } else if (conflict.resolution == PowerConflictResolution.preventSecond) {
-          return;
-        }
+        return const PowerActivationResult(
+          activated: false,
+          convertedToScore: true,
+        );
       }
     }
 
-    // Refresh or add
+    PowerType? replaced;
+    if (!activePowers.containsKey(type) &&
+        activePowers.length >= GameConfig.maxActivePowers) {
+      switch (overflowPolicy) {
+        case PowerOverflowPolicy.reject:
+          return const PowerActivationResult(
+            activated: false,
+            convertedToScore: true,
+          );
+        case PowerOverflowPolicy.convertToScore:
+          return const PowerActivationResult(
+            activated: false,
+            convertedToScore: true,
+          );
+        case PowerOverflowPolicy.replaceOldest:
+          PowerType? oldest;
+          var oldestTime = double.infinity;
+          for (final e in activePowers.entries) {
+            if (e.value.remainingTime < oldestTime) {
+              oldestTime = e.value.remainingTime;
+              oldest = e.key;
+            }
+          }
+          if (oldest != null) {
+            activePowers.remove(oldest);
+            replaced = oldest;
+          }
+      }
+    }
+
     activePowers[type] = ActivePower(
       type: type,
-      remainingTime: duration,
-      totalTime: duration,
+      remainingTime: def.duration,
+      totalTime: def.duration,
     );
     powersUsed++;
+    justActivated.add(type);
+    return PowerActivationResult(activated: true, expired: replaced);
   }
 
   void update(double dt) {
+    justExpired.clear();
+    justActivated.clear();
     final expired = <PowerType>[];
     for (final entry in activePowers.entries) {
       entry.value.remainingTime -= dt;
-      if (entry.value.isExpired) {
-        expired.add(entry.key);
-      }
+      if (entry.value.isExpired) expired.add(entry.key);
     }
     for (final type in expired) {
       activePowers.remove(type);
+      justExpired.add(type);
     }
   }
 
-  /// Whether the given obstacle speed multiplier should be applied
-  /// based on the current power combination.
   double getObstacleSpeedMultiplier() {
-    // EMP has highest priority
     if (isEmpActive) return GameConfig.empMultiplier;
-    // Slow Time
     if (isSlowTimeActive) return GameConfig.slowTimeMultiplier;
     return 1.0;
   }
 
-  /// Remove shield (after absorbing a hit).
   void breakShield() {
     activePowers.remove(PowerType.shield);
+    justExpired.add(PowerType.shield);
   }
 
-  /// Get remaining time for a specific power (or null).
   double? remainingTime(PowerType type) => activePowers[type]?.remainingTime;
 
-  /// Get all active powers for HUD display.
   List<ActivePower> get hudEntries => activePowers.values.toList();
 
-  /// Whether gun should fire this frame (returns true on interval).
   bool shouldFire(double timeSinceLastShot) {
     return isGunActive && timeSinceLastShot >= GameConfig.gunFireInterval;
   }
@@ -146,5 +192,7 @@ class PowerUpManager {
   void reset() {
     activePowers.clear();
     powersUsed = 0;
+    justExpired.clear();
+    justActivated.clear();
   }
 }

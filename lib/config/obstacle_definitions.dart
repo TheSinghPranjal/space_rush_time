@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'game_config.dart';
 
-/// Obstacle material types.
 enum ObstacleMaterial { metal, energy, crystal, asteroid, laser, electric }
 
-/// Extension to get color for each material.
 extension ObstacleMaterialColor on ObstacleMaterial {
   Color get materialColor {
     switch (this) {
@@ -22,9 +20,25 @@ extension ObstacleMaterialColor on ObstacleMaterial {
         return GameConfig.colorElectric;
     }
   }
+
+  int get defaultHealth {
+    switch (this) {
+      case ObstacleMaterial.crystal:
+        return 2;
+      case ObstacleMaterial.metal:
+        return 2;
+      case ObstacleMaterial.asteroid:
+        return 1;
+      case ObstacleMaterial.energy:
+        return 1;
+      case ObstacleMaterial.laser:
+        return 1;
+      case ObstacleMaterial.electric:
+        return 1;
+    }
+  }
 }
 
-/// Obstacle type identifiers.
 enum ObstacleType {
   basicWall,
   gapWall,
@@ -47,10 +61,27 @@ enum ObstacleType {
   comboElectricBarrier,
 }
 
-/// Movement pattern for an obstacle.
-enum MovementPattern { stationary, verticalOscillate, horizontalOscillate, rotate, drift }
+enum MovementPattern {
+  stationary,
+  verticalOscillate,
+  horizontalOscillate,
+  rotate,
+  drift,
+}
 
-/// Full definition for an obstacle type.
+enum PatternFamily {
+  straight,
+  shift,
+  zigzag,
+  split,
+  pressure,
+  breakable,
+  moving,
+  laser,
+  asteroid,
+  mixed,
+}
+
 class ObstacleDefinition {
   final ObstacleType type;
   final String name;
@@ -61,6 +92,8 @@ class ObstacleDefinition {
   final ObstacleMaterial material;
   final int spawnWeight;
   final double minPhase;
+  final PatternFamily family;
+  final int difficultyRating;
 
   const ObstacleDefinition({
     required this.type,
@@ -72,10 +105,11 @@ class ObstacleDefinition {
     this.material = ObstacleMaterial.metal,
     this.spawnWeight = 10,
     this.minPhase = 0.0,
+    this.family = PatternFamily.straight,
+    this.difficultyRating = 2,
   });
 }
 
-/// Central registry for all obstacle types.
 class ObstacleDefinitions {
   ObstacleDefinitions._();
 
@@ -84,15 +118,19 @@ class ObstacleDefinitions {
       type: ObstacleType.basicWall,
       name: 'Basic Wall',
       material: ObstacleMaterial.metal,
-      spawnWeight: 15,
+      spawnWeight: 16,
       minPhase: 0.0,
+      family: PatternFamily.straight,
+      difficultyRating: 1,
     ),
     const ObstacleDefinition(
       type: ObstacleType.gapWall,
       name: 'Gap Wall',
       material: ObstacleMaterial.metal,
-      spawnWeight: 15,
+      spawnWeight: 16,
       minPhase: 0.0,
+      family: PatternFamily.shift,
+      difficultyRating: 2,
     ),
     const ObstacleDefinition(
       type: ObstacleType.doubleGap,
@@ -100,13 +138,17 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.metal,
       spawnWeight: 12,
       minPhase: 20.0,
+      family: PatternFamily.straight,
+      difficultyRating: 2,
     ),
     const ObstacleDefinition(
       type: ObstacleType.alternatingGap,
       name: 'Alternating Gap',
       material: ObstacleMaterial.metal,
-      spawnWeight: 10,
+      spawnWeight: 9,
       minPhase: 60.0,
+      family: PatternFamily.shift,
+      difficultyRating: 4,
     ),
     const ObstacleDefinition(
       type: ObstacleType.laserGate,
@@ -114,40 +156,51 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.laser,
       spawnWeight: 10,
       minPhase: 20.0,
+      family: PatternFamily.laser,
+      difficultyRating: 3,
     ),
     const ObstacleDefinition(
       type: ObstacleType.rotatingBar,
       name: 'Rotating Bar',
       material: ObstacleMaterial.metal,
-      speedMultiplier: 0.8,
+      speedMultiplier: 0.85,
       movement: MovementPattern.rotate,
       spawnWeight: 8,
       minPhase: 60.0,
+      family: PatternFamily.moving,
+      difficultyRating: 5,
     ),
     const ObstacleDefinition(
       type: ObstacleType.movingPiston,
       name: 'Moving Piston',
       material: ObstacleMaterial.metal,
+      speedMultiplier: 0.95,
       movement: MovementPattern.verticalOscillate,
       spawnWeight: 8,
       minPhase: 60.0,
+      family: PatternFamily.moving,
+      difficultyRating: 5,
     ),
     const ObstacleDefinition(
       type: ObstacleType.asteroidCluster,
       name: 'Asteroid Cluster',
       material: ObstacleMaterial.asteroid,
-      speedMultiplier: 0.7,
+      speedMultiplier: 1.05,
       movement: MovementPattern.drift,
       spawnWeight: 10,
       minPhase: 20.0,
+      family: PatternFamily.asteroid,
+      difficultyRating: 3,
     ),
     const ObstacleDefinition(
       type: ObstacleType.energyMine,
       name: 'Energy Mine',
       material: ObstacleMaterial.energy,
-      speedMultiplier: 0.5,
+      speedMultiplier: 0.95,
       spawnWeight: 8,
       minPhase: 60.0,
+      family: PatternFamily.pressure,
+      difficultyRating: 4,
     ),
     const ObstacleDefinition(
       type: ObstacleType.electricField,
@@ -155,6 +208,8 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.electric,
       spawnWeight: 7,
       minPhase: 120.0,
+      family: PatternFamily.pressure,
+      difficultyRating: 6,
     ),
     const ObstacleDefinition(
       type: ObstacleType.splitWall,
@@ -163,6 +218,8 @@ class ObstacleDefinitions {
       movement: MovementPattern.horizontalOscillate,
       spawnWeight: 7,
       minPhase: 120.0,
+      family: PatternFamily.split,
+      difficultyRating: 6,
     ),
     const ObstacleDefinition(
       type: ObstacleType.zigzagBarrier,
@@ -170,6 +227,8 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.metal,
       spawnWeight: 6,
       minPhase: 120.0,
+      family: PatternFamily.zigzag,
+      difficultyRating: 7,
     ),
     const ObstacleDefinition(
       type: ObstacleType.narrowWindow,
@@ -177,6 +236,8 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.metal,
       spawnWeight: 5,
       minPhase: 120.0,
+      family: PatternFamily.pressure,
+      difficultyRating: 7,
     ),
     const ObstacleDefinition(
       type: ObstacleType.breakableWall,
@@ -186,6 +247,8 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.crystal,
       spawnWeight: 10,
       minPhase: 60.0,
+      family: PatternFamily.breakable,
+      difficultyRating: 4,
     ),
     const ObstacleDefinition(
       type: ObstacleType.comboBasicLaser,
@@ -193,6 +256,8 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.metal,
       spawnWeight: 5,
       minPhase: 120.0,
+      family: PatternFamily.mixed,
+      difficultyRating: 7,
     ),
     const ObstacleDefinition(
       type: ObstacleType.comboAsteroidPiston,
@@ -200,14 +265,19 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.asteroid,
       spawnWeight: 4,
       minPhase: 120.0,
+      family: PatternFamily.mixed,
+      difficultyRating: 8,
     ),
     const ObstacleDefinition(
       type: ObstacleType.comboRotatingCoins,
       name: 'Combo: Rotating + Coins',
       material: ObstacleMaterial.metal,
       movement: MovementPattern.rotate,
+      speedMultiplier: 0.85,
       spawnWeight: 4,
       minPhase: 60.0,
+      family: PatternFamily.mixed,
+      difficultyRating: 5,
     ),
     const ObstacleDefinition(
       type: ObstacleType.comboBreakableMine,
@@ -217,6 +287,8 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.crystal,
       spawnWeight: 3,
       minPhase: 120.0,
+      family: PatternFamily.mixed,
+      difficultyRating: 8,
     ),
     const ObstacleDefinition(
       type: ObstacleType.comboElectricBarrier,
@@ -224,6 +296,8 @@ class ObstacleDefinitions {
       material: ObstacleMaterial.electric,
       spawnWeight: 3,
       minPhase: 240.0,
+      family: PatternFamily.mixed,
+      difficultyRating: 9,
     ),
   ];
 
@@ -233,15 +307,30 @@ class ObstacleDefinitions {
 
   static ObstacleDefinition forType(ObstacleType type) => _byType[type]!;
 
-  /// Get weighted-random type for current survival time (phase).
-  static ObstacleDefinition randomForPhase(double survivalTime) {
-    final eligible = all.where((o) => survivalTime >= o.minPhase).toList();
-    final totalWeight = eligible.fold<int>(0, (sum, o) => sum + o.spawnWeight);
-    var roll = (DateTime.now().microsecondsSinceEpoch % totalWeight).toInt();
-    for (final o in eligible) {
-      roll -= o.spawnWeight;
-      if (roll <= 0) return o;
-    }
-    return eligible.last;
+  static List<ObstacleDefinition> eligibleFor({
+    required double survivalTime,
+    required int maxRating,
+    PatternFamily? avoidFamily,
+    ObstacleType? avoidType,
+    bool combos = true,
+    bool beginner = false,
+  }) {
+    return all.where((o) {
+      if (survivalTime < o.minPhase) return false;
+      if (o.difficultyRating > maxRating) return false;
+      if (!combos && o.family == PatternFamily.mixed) return false;
+      if (beginner && o.difficultyRating > 3) return false;
+      if (avoidType != null && o.type == avoidType) return false;
+      if (avoidFamily != null && o.family == avoidFamily) return false;
+      return true;
+    }).toList();
+  }
+
+  static int maxRatingForTime(double survivalTime) {
+    if (survivalTime < 20) return 2;
+    if (survivalTime < 60) return 4;
+    if (survivalTime < 120) return 6;
+    if (survivalTime < 240) return 8;
+    return 10;
   }
 }

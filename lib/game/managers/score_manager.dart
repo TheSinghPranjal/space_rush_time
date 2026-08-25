@@ -1,5 +1,4 @@
-import 'package:shared_preferences/shared_preferences.dart';
-
+import 'storage_manager.dart';
 import '../../config/game_config.dart';
 
 class ScoreManager {
@@ -10,7 +9,11 @@ class ScoreManager {
   double survivalTime = 0;
   int obstaclesDestroyed = 0;
   int _survivalTickAccumulator = 0;
-  static const String _bestScoreKey = 'best_score';
+  bool wasNewBest = false;
+
+  void bindBest(int stored) {
+    bestScore = stored;
+  }
 
   void updateSurvivalScore(double dt, double scoreMultiplier) {
     survivalTime += dt;
@@ -18,13 +21,15 @@ class ScoreManager {
     if (ticks > _survivalTickAccumulator) {
       final newTicks = ticks - _survivalTickAccumulator;
       _survivalTickAccumulator = ticks;
-      score += (GameConfig.survivalScorePerSecond * newTicks * scoreMultiplier).round();
+      score += (GameConfig.survivalScorePerSecond * newTicks * scoreMultiplier)
+          .round();
     }
   }
 
+  /// Awards [coinValue] score for one collected coin. Coin count is always +1.
   int addCoin(int coinValue) {
-    coinCount += coinValue;
-    totalCoinsThisRun += coinValue;
+    coinCount += 1;
+    totalCoinsThisRun += 1;
     score += coinValue;
     return coinValue;
   }
@@ -34,28 +39,20 @@ class ScoreManager {
   }
 
   bool checkAndSetNewBest() {
-    if (score > bestScore) {
+    wasNewBest = score > bestScore && score > 0;
+    if (wasNewBest) {
       bestScore = score;
-      _saveBestScore();
-      return true;
     }
-    return false;
+    return wasNewBest;
   }
 
-  Future<void> loadBestScore() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      bestScore = prefs.getInt(_bestScoreKey) ?? 0;
-    } catch (_) {
-      bestScore = 0;
-    }
-  }
-
-  Future<void> _saveBestScore() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_bestScoreKey, bestScore);
-    } catch (_) {}
+  Future<void> persist(StorageManager storage) {
+    return storage.recordRun(
+      score: score,
+      time: survivalTime,
+      coins: coinCount,
+      destroyed: obstaclesDestroyed,
+    );
   }
 
   void reset() {
@@ -65,11 +62,13 @@ class ScoreManager {
     survivalTime = 0;
     _survivalTickAccumulator = 0;
     obstaclesDestroyed = 0;
+    wasNewBest = false;
   }
 
   String get formattedSurvivalTime {
-    final mins = (survivalTime / 60).floor();
-    final secs = (survivalTime % 60).floor();
+    final total = survivalTime.isFinite ? survivalTime : 0.0;
+    final mins = (total / 60).floor();
+    final secs = (total % 60).floor();
     return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 }

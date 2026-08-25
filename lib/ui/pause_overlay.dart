@@ -1,16 +1,25 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import '../config/game_config.dart';
+import '../../config/app_theme.dart';
+import '../../config/game_config.dart';
+import '../../config/power_definitions.dart';
+import '../../game/core/space_game.dart';
+import 'widgets/game_button.dart';
 
 class PauseOverlay extends StatefulWidget {
+  final SpaceGame game;
   final VoidCallback onResume;
   final VoidCallback onRestart;
   final VoidCallback onHome;
+  final VoidCallback onSettings;
 
   const PauseOverlay({
     super.key,
+    required this.game,
     required this.onResume,
     required this.onRestart,
     required this.onHome,
+    required this.onSettings,
   });
 
   @override
@@ -19,92 +28,74 @@ class PauseOverlay extends StatefulWidget {
 
 class _PauseOverlayState extends State<PauseOverlay>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnim;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _fadeAnim = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
-    _controller.forward();
-  }
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 280))
+        ..forward();
 
   @override
   void dispose() {
-    _controller.dispose();
+    _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _fadeAnim,
-      builder: (context, child) {
-        return Opacity(
-          opacity: _fadeAnim.value,
-          child: Container(
-            color: Colors.black.withValues(alpha: 0.6),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // PAUSED text
-                  const Text(
-                    'PAUSED',
-                    style: TextStyle(
-                      fontSize: 48,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                      letterSpacing: 8,
-                    ),
-                  ),
-
-                  const SizedBox(height: 50),
-
-                  // Resume button
-                  _menuButton('RESUME', GameConfig.colorShipEngine, widget.onResume),
-
-                  const SizedBox(height: 16),
-
-                  // Restart button
-                  _menuButton('RESTART', GameConfig.colorCoinMultiplier, widget.onRestart),
-
-                  const SizedBox(height: 16),
-
-                  // Home button
-                  _menuButton('HOME', GameConfig.colorHudDim, widget.onHome),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _menuButton(String text, Color color, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: _c, curve: Curves.easeOut),
       child: Container(
-        width: 200,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withValues(alpha: 0.4)),
-        ),
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-            color: color,
-            letterSpacing: 3,
+        color: Colors.black.withValues(alpha: 0.58),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('PAUSED', style: AppTheme.heading),
+              const SizedBox(height: 8),
+              const Text('TAP RESUME WHEN READY', style: AppTheme.caption),
+              const SizedBox(height: 40),
+              GameButton(label: 'RESUME', primary: true, onTap: widget.onResume),
+              const SizedBox(height: 14),
+              GameButton(
+                label: 'RESTART',
+                color: GameConfig.colorCoinMultiplier,
+                onTap: widget.onRestart,
+              ),
+              const SizedBox(height: 14),
+              GameButton(label: 'HOME', color: AppTheme.dim, onTap: widget.onHome),
+              const SizedBox(height: 14),
+              GameButton(
+                label: 'SETTINGS',
+                color: GameConfig.colorMagnet,
+                onTap: widget.onSettings,
+              ),
+              if (kDebugMode) ...[
+                const SizedBox(height: 24),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final t in [
+                      PowerType.magnet,
+                      PowerType.gun,
+                      PowerType.shield,
+                      PowerType.slowTime,
+                      PowerType.empFreeze,
+                    ])
+                      TextButton(
+                        onPressed: () {
+                          widget.game.debugActivate(t);
+                          setState(() {});
+                        },
+                        child: Text(t.name, style: const TextStyle(fontSize: 11)),
+                      ),
+                    TextButton(
+                      onPressed: widget.game.debugToggleInvuln,
+                      child: const Text('INVULN', style: TextStyle(fontSize: 11)),
+                    ),
+                  ],
+                ),
+              ],
+            ],
           ),
         ),
       ),

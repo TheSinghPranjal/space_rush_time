@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'game_config.dart';
 
-/// Rarity tiers for power-ups.
 enum PowerRarity { common, uncommon, rare, veryRare }
 
-/// Unique identifier for each power.
 enum PowerType {
   magnet,
   gun,
@@ -18,18 +16,15 @@ enum PowerType {
   phaseDash,
 }
 
-/// Conflicting power rules.
+enum PowerConflictResolution { bothActive, priorityWins, preventSecond }
+
 class PowerConflict {
   final PowerType a;
   final PowerType b;
   final PowerConflictResolution resolution;
-
   const PowerConflict(this.a, this.b, this.resolution);
 }
 
-enum PowerConflictResolution { bothActive, priorityWins, preventSecond }
-
-/// Full definition for a power-up type.
 class PowerDefinition {
   final PowerType type;
   final String name;
@@ -40,6 +35,11 @@ class PowerDefinition {
   final PowerRarity rarity;
   final double duration;
   final bool stacksWithOthers;
+  final double scoreModifier;
+  final double coinModifier;
+  final double movementModifier;
+  final bool ignoresCollision;
+  final bool absorbsHit;
 
   const PowerDefinition({
     required this.type,
@@ -51,10 +51,14 @@ class PowerDefinition {
     required this.rarity,
     required this.duration,
     this.stacksWithOthers = true,
+    this.scoreModifier = 1,
+    this.coinModifier = 1,
+    this.movementModifier = 1,
+    this.ignoresCollision = false,
+    this.absorbsHit = false,
   });
 }
 
-/// Central registry for all power-up definitions.
 class PowerDefinitions {
   PowerDefinitions._();
 
@@ -63,7 +67,7 @@ class PowerDefinitions {
       type: PowerType.magnet,
       name: 'MAGNET',
       subtitle: 'Attracts coins',
-      iconChar: '🧲',
+      iconChar: 'M',
       color: GameConfig.colorMagnet,
       glowColor: Color(0x4000E5FF),
       rarity: PowerRarity.common,
@@ -73,17 +77,18 @@ class PowerDefinitions {
       type: PowerType.shield,
       name: 'SHIELD',
       subtitle: 'Blocks one hit',
-      iconChar: '🛡',
+      iconChar: 'S',
       color: GameConfig.colorShield,
       glowColor: Color(0x4000BFA5),
       rarity: PowerRarity.common,
       duration: GameConfig.powerUpDuration,
+      absorbsHit: true,
     ),
     const PowerDefinition(
       type: PowerType.gun,
       name: 'GUN',
       subtitle: 'Auto-fire bullets',
-      iconChar: '🔫',
+      iconChar: 'G',
       color: GameConfig.colorGun,
       glowColor: Color(0x40FF6D00),
       rarity: PowerRarity.uncommon,
@@ -93,7 +98,7 @@ class PowerDefinitions {
       type: PowerType.slowTime,
       name: 'SLOW TIME',
       subtitle: 'Obstacles slowed 50%',
-      iconChar: '⏱',
+      iconChar: 'T',
       color: GameConfig.colorSlowTime,
       glowColor: Color(0x407C4DFF),
       rarity: PowerRarity.uncommon,
@@ -103,11 +108,12 @@ class PowerDefinitions {
       type: PowerType.invisibility,
       name: 'INVISIBILITY',
       subtitle: 'Phase through obstacles',
-      iconChar: '👻',
+      iconChar: 'I',
       color: GameConfig.colorInvisibility,
       glowColor: Color(0x4000E676),
       rarity: PowerRarity.uncommon,
       duration: GameConfig.powerUpDuration,
+      ignoresCollision: true,
     ),
     const PowerDefinition(
       type: PowerType.doubleScore,
@@ -118,6 +124,7 @@ class PowerDefinitions {
       glowColor: Color(0x40FFD600),
       rarity: PowerRarity.rare,
       duration: GameConfig.powerUpDuration,
+      scoreModifier: 2,
     ),
     const PowerDefinition(
       type: PowerType.coinMultiplier,
@@ -128,12 +135,13 @@ class PowerDefinitions {
       glowColor: Color(0x40FFAB00),
       rarity: PowerRarity.rare,
       duration: GameConfig.powerUpDuration,
+      coinModifier: 3,
     ),
     const PowerDefinition(
       type: PowerType.empFreeze,
       name: 'EMP FREEZE',
       subtitle: 'Freezes all obstacles',
-      iconChar: '⚡',
+      iconChar: 'E',
       color: GameConfig.colorEmp,
       glowColor: Color(0x40D500F9),
       rarity: PowerRarity.rare,
@@ -143,7 +151,7 @@ class PowerDefinitions {
       type: PowerType.turboCollect,
       name: 'TURBO COLLECT',
       subtitle: 'Expanded pickup radius',
-      iconChar: '🌀',
+      iconChar: 'C',
       color: GameConfig.colorTurboCollect,
       glowColor: Color(0x40FF6E40),
       rarity: PowerRarity.veryRare,
@@ -153,11 +161,13 @@ class PowerDefinitions {
       type: PowerType.phaseDash,
       name: 'PHASE DASH',
       subtitle: 'Short invulnerable dash',
-      iconChar: '💫',
+      iconChar: 'P',
       color: GameConfig.colorPhaseDash,
       glowColor: Color(0x40B3E5FC),
       rarity: PowerRarity.veryRare,
       duration: GameConfig.phaseDashDuration,
+      movementModifier: GameConfig.phaseDashMoveBonus,
+      ignoresCollision: true,
     ),
   ];
 
@@ -167,27 +177,49 @@ class PowerDefinitions {
 
   static PowerDefinition forType(PowerType type) => _byType[type]!;
 
-  /// Conflict matrix: what happens when two powers coexist.
   static final List<PowerConflict> conflicts = [
-    PowerConflict(PowerType.slowTime, PowerType.empFreeze,
-        PowerConflictResolution.priorityWins),
-    PowerConflict(PowerType.shield, PowerType.invisibility,
-        PowerConflictResolution.bothActive),
-    PowerConflict(PowerType.phaseDash, PowerType.invisibility,
-        PowerConflictResolution.preventSecond),
+    const PowerConflict(
+      PowerType.slowTime,
+      PowerType.empFreeze,
+      PowerConflictResolution.priorityWins,
+    ),
+    const PowerConflict(
+      PowerType.shield,
+      PowerType.invisibility,
+      PowerConflictResolution.bothActive,
+    ),
+    const PowerConflict(
+      PowerType.phaseDash,
+      PowerType.invisibility,
+      PowerConflictResolution.preventSecond,
+    ),
   ];
 
-  /// Rarity weight lookup.
-  static double rarityWeight(PowerRarity rarity) {
+  static double rarityWeight(PowerRarity rarity, {double survivalTime = 0}) {
+    final rareBoost = (survivalTime / 180.0).clamp(0.0, 1.0) * 6.0;
     switch (rarity) {
       case PowerRarity.common:
         return GameConfig.rarityWeights['common']!;
       case PowerRarity.uncommon:
         return GameConfig.rarityWeights['uncommon']!;
       case PowerRarity.rare:
-        return GameConfig.rarityWeights['rare']!;
+        return GameConfig.rarityWeights['rare']! + rareBoost;
       case PowerRarity.veryRare:
-        return GameConfig.rarityWeights['very_rare']!;
+        return GameConfig.rarityWeights['very_rare']! + rareBoost * 0.25;
     }
+  }
+
+  static List<PowerType> introOrder(int runsPlayed) {
+    if (runsPlayed <= 0) return [PowerType.magnet];
+    if (runsPlayed == 1) return [PowerType.magnet, PowerType.gun, PowerType.shield];
+    if (runsPlayed == 2) {
+      return [
+        PowerType.magnet,
+        PowerType.gun,
+        PowerType.shield,
+        PowerType.slowTime,
+      ];
+    }
+    return PowerType.values;
   }
 }
