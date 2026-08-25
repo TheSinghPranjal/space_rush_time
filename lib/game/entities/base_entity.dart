@@ -15,7 +15,8 @@ abstract class BaseEntity {
     required this.height,
   });
 
-  Rect get hitbox => Rect.fromLTWH(x - width / 2, y - height / 2, width, height);
+  Rect get hitbox =>
+      Rect.fromLTWH(x - width / 2, y - height / 2, width, height);
 
   void update(double dt);
 
@@ -32,7 +33,6 @@ abstract class BaseEntity {
   }
 }
 
-/// Mixin for entities that can move with world speed.
 mixin WorldMover on BaseEntity {
   double worldSpeed = 0;
 
@@ -40,10 +40,9 @@ mixin WorldMover on BaseEntity {
     y += worldSpeed * dt;
   }
 
-  bool get isOffScreen => y > 1200;
+  bool isBelow(double screenHeight) => y > screenHeight + 80;
 }
 
-/// Mixin for poolable entities.
 mixin Poolable on BaseEntity {
   int poolIndex = -1;
 }

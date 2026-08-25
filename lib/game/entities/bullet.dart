@@ -23,7 +23,7 @@ class Bullet extends BaseEntity with Poolable {
   void update(double dt) {
     y -= GameConfig.bulletSpeed * dt;
     trailPhase += dt * 10;
-    if (y < -50) active = false;
+    if (y < -60) active = false;
   }
 
   @override
@@ -32,31 +32,18 @@ class Bullet extends BaseEntity with Poolable {
     canvas.save();
     canvas.translate(x, y);
 
-    // Trail
-    final trailPaint = Paint()
-      ..color = GameConfig.colorGun.withValues(alpha: 0.3)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
     canvas.drawRect(
-      Rect.fromCenter(center: const Offset(0, 8), width: width * 0.6, height: 20),
-      trailPaint,
+      Rect.fromCenter(center: const Offset(0, 8), width: width * 0.55, height: 16),
+      Paint()..color = GameConfig.colorGun.withValues(alpha: 0.35),
     );
-
-    // Core
-    final corePaint = Paint()..color = Colors.white;
-    canvas.drawRect(
-      Rect.fromCenter(center: Offset.zero, width: width, height: height),
-      corePaint,
+    canvas.drawRRect(
+      RRect.fromRectXY(
+        Rect.fromCenter(center: Offset.zero, width: width, height: height),
+        1.5,
+        1.5,
+      ),
+      Paint()..color = Colors.white,
     );
-
-    // Glow
-    final glowPaint = Paint()
-      ..color = GameConfig.colorGun.withValues(alpha: 0.5)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
-    canvas.drawRect(
-      Rect.fromCenter(center: Offset.zero, width: width + 4, height: height + 4),
-      glowPaint,
-    );
-
     canvas.restore();
   }
 

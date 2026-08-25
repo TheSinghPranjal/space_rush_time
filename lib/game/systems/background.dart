@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../config/game_config.dart';
+import '../managers/storage_manager.dart';
 
 class Star {
   double x;
@@ -28,9 +29,16 @@ class Background {
   double _width = GameConfig.designWidth;
   double _height = GameConfig.designHeight;
   double nebulaPhase = 0;
+  bool ready = false;
 
-  Background() {
+  void ensureSize(double width, double height) {
+    if ((width - _width).abs() < 1 && (height - _height).abs() < 1 && ready) {
+      return;
+    }
+    _width = width;
+    _height = height;
     _initStars();
+    ready = true;
   }
 
   void _initStars() {
@@ -40,20 +48,27 @@ class Background {
       GameConfig.parallaxLayer2Speed,
       GameConfig.parallaxLayer3Speed,
     ];
-    final counts = [60, 40, 20];
-    final sizes = [0.8, 1.2, 1.8];
-
+    final quality = StorageManager.instance.effectQuality;
+    final counts = switch (quality) {
+      EffectQuality.low => [30, 18, 8],
+      EffectQuality.medium => [48, 28, 14],
+      EffectQuality.high => [64, 40, 22],
+    };
+    final sizes = [0.8, 1.2, 1.9];
     for (int layer = 0; layer < 3; layer++) {
-      for (int i = 0; i < counts[layer]; i++) {
-        layers[layer].add(Star(
-          x: rng.nextDouble() * _width,
-          y: rng.nextDouble() * _height * 1.5,
-          size: sizes[layer] * (0.5 + rng.nextDouble()),
-          brightness: 0.3 + rng.nextDouble() * 0.7,
-          speed: speeds[layer],
-          twinklePhase: rng.nextDouble() * 2 * pi,
-        ));
-      }
+      layers[layer]
+        ..clear()
+        ..addAll([
+          for (int i = 0; i < counts[layer]; i++)
+            Star(
+              x: rng.nextDouble() * _width,
+              y: rng.nextDouble() * _height * 1.5,
+              size: sizes[layer] * (0.5 + rng.nextDouble()),
+              brightness: 0.3 + rng.nextDouble() * 0.7,
+              speed: speeds[layer],
+              twinklePhase: rng.nextDouble() * 2 * pi,
+            ),
+        ]);
     }
   }
 
@@ -72,37 +87,30 @@ class Background {
   }
 
   void render(Canvas canvas, double width, double height) {
-    _width = width;
-    _height = height;
+    ensureSize(width, height);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, width, height),
+      Paint()..color = GameConfig.colorBgDeep,
+    );
 
-    // Deep space background
-    final bgPaint = Paint()..color = GameConfig.colorBgDeep;
-    canvas.drawRect(Rect.fromLTWH(0, 0, width, height), bgPaint);
-
-    // Nebula gradient
     final nebulaPaint = Paint()
       ..shader = RadialGradient(
         center: Alignment(
           sin(nebulaPhase) * 0.3,
           cos(nebulaPhase * 0.7) * 0.2 - 0.3,
         ),
-        radius: 0.6,
-        colors: [
-          const Color(0x151A237E),
-          const Color(0x080A0E21),
-        ],
+        radius: 0.62,
+        colors: const [Color(0x181A237E), Color(0x05070B18)],
       ).createShader(Rect.fromLTWH(0, 0, width, height));
     canvas.drawRect(Rect.fromLTWH(0, 0, width, height), nebulaPaint);
 
-    // Star layers
     final layerColors = [
-      Colors.white.withValues(alpha: 0.4),
-      Colors.white.withValues(alpha: 0.6),
-      Colors.white.withValues(alpha: 0.9),
+      Colors.white.withValues(alpha: 0.35),
+      Colors.white.withValues(alpha: 0.55),
+      Colors.white.withValues(alpha: 0.85),
     ];
-
     for (int layer = 0; layer < layers.length; layer++) {
-      final paint = Paint()..color = layerColors[layer];
+      final paint = Paint();
       for (final star in layers[layer]) {
         final twinkle = 0.5 + sin(star.twinklePhase) * 0.5;
         paint.color = layerColors[layer].withValues(alpha: star.brightness * twinkle);

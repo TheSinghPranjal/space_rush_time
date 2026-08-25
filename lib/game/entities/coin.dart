@@ -11,26 +11,30 @@ enum CoinState { idle, collecting, collected, spawning }
 class Coin extends BaseEntity with WorldMover, Poolable {
   double bobPhase;
   double sparklePhase;
-  double glowIntensity;
   CoinState state;
   double collectTimer;
-  double collectSpeed;
+  Offset collectStart;
   Offset collectTarget;
+  Offset collectControl;
   double scale;
-  int points;
+  int displayValue;
+  bool awarded;
+  bool highContrast;
 
   Coin({
     double x = 0,
     double y = 0,
     this.bobPhase = 0,
     this.sparklePhase = 0,
-    this.glowIntensity = 0.5,
     this.state = CoinState.idle,
     this.collectTimer = 0,
-    this.collectSpeed = 0,
+    this.collectStart = Offset.zero,
     this.collectTarget = Offset.zero,
+    this.collectControl = Offset.zero,
     this.scale = 1.0,
-    this.points = 1,
+    this.displayValue = 1,
+    this.awarded = false,
+    this.highContrast = false,
   }) : super(
           x: x,
           y: y,
@@ -48,14 +52,16 @@ class Coin extends BaseEntity with WorldMover, Poolable {
       }
     } else if (state == CoinState.collecting) {
       collectTimer += dt;
-      final dx = collectTarget.dx - x;
-      final dy = collectTarget.dy - y;
-      final dist = sqrt(dx * dx + dy * dy);
-      if (dist > 2) {
-        x += (dx / dist) * collectSpeed * dt;
-        y += (dy / dist) * collectSpeed * dt;
-        scale = (1.0 - collectTimer * 3).clamp(0.2, 1.0);
-      } else {
+      final t = (collectTimer / 0.28).clamp(0.0, 1.0);
+      final u = 1 - t;
+      x = u * u * collectStart.dx +
+          2 * u * t * collectControl.dx +
+          t * t * collectTarget.dx;
+      y = u * u * collectStart.dy +
+          2 * u * t * collectControl.dy +
+          t * t * collectTarget.dy;
+      scale = (1.12 - t).clamp(0.18, 1.2);
+      if (t >= 1) {
         state = CoinState.collected;
         active = false;
       }
@@ -74,41 +80,39 @@ class Coin extends BaseEntity with WorldMover, Poolable {
     canvas.save();
     canvas.translate(x, y + sin(bobPhase) * 2);
     canvas.scale(scale);
-
     final r = GameConfig.coinRadius;
-
-    // Glow
-    final glowPaint = Paint()
-      ..color = GameConfig.colorCoinGlow.withValues(alpha: 0.3 + sin(sparklePhase) * 0.15)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-    canvas.drawCircle(Offset.zero, r + 4, glowPaint);
-
-    // Coin body
-    final bodyPaint = Paint()..color = GameConfig.colorCoin;
-    canvas.drawCircle(Offset.zero, r, bodyPaint);
-
-    // Inner circle
-    final innerPaint = Paint()..color = const Color(0xFFFFAB00);
-    canvas.drawCircle(Offset.zero, r * 0.65, innerPaint);
-
-    // Center dot
-    final dotPaint = Paint()..color = GameConfig.colorCoin;
-    canvas.drawCircle(Offset.zero, r * 0.3, dotPaint);
-
-    // Sparkle
-    if (sin(sparklePhase * 2) > 0.7) {
-      final sparklePaint = Paint()..color = Colors.white.withValues(alpha: 0.6);
-      canvas.drawCircle(Offset(r * 0.3, -r * 0.3), 1.5, sparklePaint);
+    canvas.drawCircle(
+      Offset.zero,
+      r + 4,
+      Paint()
+        ..color = GameConfig.colorCoinGlow
+            .withValues(alpha: 0.32 + sin(sparklePhase) * 0.12)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.drawCircle(Offset.zero, r, Paint()..color = GameConfig.colorCoin);
+    canvas.drawCircle(Offset.zero, r * 0.62, Paint()..color = const Color(0xFFFFAB00));
+    canvas.drawCircle(Offset.zero, r * 0.28, Paint()..color = GameConfig.colorCoin);
+    if (highContrast) {
+      canvas.drawCircle(
+        Offset.zero,
+        r,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
     }
-
     canvas.restore();
   }
 
   void startCollecting(Offset target) {
+    if (state == CoinState.collecting || state == CoinState.collected) return;
     state = CoinState.collecting;
+    collectStart = Offset(x, y);
     collectTarget = target;
-    collectSpeed = 500;
+    collectControl = Offset((x + target.dx) / 2 + (x < target.dx ? -30 : 30), y - 40);
     collectTimer = 0;
+    scale = 1.12;
   }
 
   void resetCoin(double x, double y) {
@@ -119,11 +123,12 @@ class Coin extends BaseEntity with WorldMover, Poolable {
     scale = 0;
     bobPhase = Random().nextDouble() * 2 * pi;
     sparklePhase = 0;
-    glowIntensity = 0.5;
     collectTimer = 0;
-    collectSpeed = 0;
+    collectStart = Offset.zero;
     collectTarget = Offset.zero;
-    points = 1;
+    collectControl = Offset.zero;
+    displayValue = 1;
+    awarded = false;
     worldSpeed = 0;
   }
 }

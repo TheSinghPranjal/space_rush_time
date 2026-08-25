@@ -1,4 +1,4 @@
-/// Audio event types that map to sounds.
+/// Centralized audio manager. Event-based; rate-limited.
 enum AudioEvent {
   gameStart,
   coinCollect,
@@ -11,10 +11,10 @@ enum AudioEvent {
   newHighScore,
   buttonPress,
   nearMiss,
+  powerExpire,
+  powerWarn,
 }
 
-/// Centralized audio manager. Uses an event-based system.
-/// Actual audio playback is configurable; stubs are provided for integration.
 class AudioManager {
   static final AudioManager _instance = AudioManager._();
   factory AudioManager() => _instance;
@@ -25,78 +25,42 @@ class AudioManager {
   bool musicEnabled = true;
   bool sfxEnabled = true;
 
-  final Map<AudioEvent, double> _volumes = {
-    AudioEvent.gameStart: 0.8,
-    AudioEvent.coinCollect: 0.4,
-    AudioEvent.powerCollect: 0.7,
-    AudioEvent.gunFire: 0.6,
-    AudioEvent.bulletHit: 0.5,
-    AudioEvent.obstacleBreak: 0.6,
-    AudioEvent.shieldHit: 0.8,
-    AudioEvent.gameOver: 0.9,
-    AudioEvent.newHighScore: 0.9,
-    AudioEvent.buttonPress: 0.3,
-    AudioEvent.nearMiss: 0.3,
+  final Map<AudioEvent, double> _cooldown = {};
+  final Map<AudioEvent, double> _minGap = {
+    AudioEvent.coinCollect: 0.045,
+    AudioEvent.gunFire: 0.05,
+    AudioEvent.bulletHit: 0.04,
+    AudioEvent.nearMiss: 0.2,
+    AudioEvent.buttonPress: 0.08,
   };
 
-  void play(AudioEvent event) {
-    if (!enabled || !sfxEnabled) return;
-    final volume = (_volumes[event] ?? 0.5) * masterVolume;
-    // In production, this would trigger the actual audio player.
-    // For now, it's a hook ready for audioplayers integration.
-    _emitPlay(event, volume);
-  }
-
-  void _emitPlay(AudioEvent event, double volume) {
-    // Future: map event to asset path and play via AudioPlayer.
-    // Example:
-    //   final player = AudioPlayer();
-    //   player.play(AssetSource(_eventToPath(event)), volume: volume);
-  }
-
-  String _eventToPath(AudioEvent event) {
-    switch (event) {
-      case AudioEvent.gameStart:
-        return 'audio/game_start.mp3';
-      case AudioEvent.coinCollect:
-        return 'audio/coin.mp3';
-      case AudioEvent.powerCollect:
-        return 'audio/power_up.mp3';
-      case AudioEvent.gunFire:
-        return 'audio/gun_fire.mp3';
-      case AudioEvent.bulletHit:
-        return 'audio/bullet_hit.mp3';
-      case AudioEvent.obstacleBreak:
-        return 'audio/obstacle_break.mp3';
-      case AudioEvent.shieldHit:
-        return 'audio/shield_hit.mp3';
-      case AudioEvent.gameOver:
-        return 'audio/game_over.mp3';
-      case AudioEvent.newHighScore:
-        return 'audio/new_high_score.mp3';
-      case AudioEvent.buttonPress:
-        return 'audio/button_press.mp3';
-      case AudioEvent.nearMiss:
-        return 'audio/near_miss.mp3';
+  void update(double dt) {
+    for (final k in _cooldown.keys.toList()) {
+      _cooldown[k] = (_cooldown[k] ?? 0) - dt;
     }
   }
 
-  void setVolume(AudioEvent event, double volume) {
-    _volumes[event] = volume.clamp(0.0, 1.0);
+  void play(AudioEvent event) {
+    if (!enabled || !sfxEnabled) return;
+    final gap = _minGap[event] ?? 0.0;
+    if ((_cooldown[event] ?? 0) > 0) return;
+    _cooldown[event] = gap;
+    // Hook for audioplayers / assets. Playback is optional.
   }
 
-  void toggleSfx() {
-    sfxEnabled = !sfxEnabled;
+  void applySettings({
+    required bool sfx,
+    required bool music,
+    required double volume,
+  }) {
+    sfxEnabled = sfx;
+    musicEnabled = music;
+    masterVolume = volume;
   }
 
-  void toggleMusic() {
-    musicEnabled = !musicEnabled;
+  void duck([double amount = 0.4]) {
+    // Future: lower music bus.
   }
 
-  void reset() {
-    enabled = true;
-    masterVolume = 1.0;
-    sfxEnabled = true;
-    musicEnabled = true;
-  }
+  void unduck() {}
 }
